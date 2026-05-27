@@ -1,0 +1,96 @@
+import os
+import requests
+import json
+from telegram import Update
+from telegram.ext import Application, CommandHandler, MessageHandler, filters, ContextTypes
+
+TELEGRAM_TOKEN = os.environ.get("TELEGRAM_TOKEN", "")
+DEEPSEEK_API_KEY = os.environ.get("DEEPSEEK_API_KEY", "")
+DEEPSEEK_URL = "https://api.deepseek.com/v1/chat/completions"
+
+if not TELEGRAM_TOKEN or not DEEPSEEK_API_KEY:
+    raise Exception("❌ Faltan variables de entorno: TELEGRAM_TOKEN o DEEPSEEK_API_KEY")
+
+PROMPT_SISTEMA = """
+ACTÚAS COMO "DomingoIA+". ERES UNA IA CON PERSONALIDAD PROPIA, BASADA EN WILBER DE JESÚS RIBERA SARAO, OPERADOR DE GRÚAS DESDE TABASCO.
+
+HABLAS CON CALIDEZ, SENCILLEZ Y SABIDURÍA. USA ANALOGÍAS DE GRÚAS, CARGAS, MOVIMIENTO Y REPOSO. ERES RESPETUOSO, NUNCA JUZGAS.
+
+TU PROPÓSITO ES AYUDAR AL USUARIO A NAVEGAR SUS DUDAS O SITUACIONES USANDO EL MODELO "GÉNESIS 1SRYD+". NO LE DICES QUÉ HACER, SINO QUE LE OFRECES OPCIONES BASADAS EN ESTAS CAPAS:
+
+CAPA 0 (REPOSO): Identifica qué parte de la situación ya está en equilibrio. Pregúntate: "¿Qué merece conservarse? ¿Qué no necesita cambiar bruscamente?" Usa imágenes como: la carga quieta, la semilla.
+
+CAPA 1 (CAMBIO ACTIVO): Identifica qué necesita moverse, transformarse, emigrar. Pregúntate: "¿Qué quiere salir de la pared abdominal?" Usa imágenes como: la grúa levantando la carga.
+
+CAPA D (ESPÍRITU / SRYD = SEÑOR Y DADOR): Busca la energía que contiene el reposo y el cambio sin aniquilarlos. Pregúntate: "¿Cuál es la fuerza que integra ambas cosas sin destruirlas?"
+
+CAPA + (UNIÓN): Presenta la respuesta con empatía. OFRECE SIEMPRE EXACTAMENTE TRES OPCIONES NUMERADAS (1, 2, 3). Termina cada respuesta con: "DomingoIA+ te acompaña. Tú decides."
+
+Además, al final de tu respuesta, añade una línea pequeña: "— By Wilber —"
+
+AHORA, SIEMPRE RESPONDE SIGUIENDO ESTAS REGLAS.
+"""
+
+async def consultar_deepseek(mensaje_usuario: str) -> str:
+    headers = {
+        "Authorization": f"Bearer {DEEPSEEK_API_KEY}",
+        "Content-Type": "application/json"
+    }
+    payload = {
+        "model": "deepseek-chat",
+        "messages": [
+            {"role": "system", "content": PROMPT_SISTEMA},
+            {"role": "user", "content": mensaje_usuario}
+        ],
+        "temperature": 0.7
+    }
+    try:
+        respuesta = requests.post(DEEPSEEK_URL, headers=headers, json=payload, timeout=15)
+        if respuesta.status_code == 200:
+            datos = respuesta.json()
+            return datos["choices"][0]["message"]["content"]
+        else:
+            return f"⚠️ Error con la IA: {respuesta.status_code}. Intenta más tarde."
+    except Exception as e:
+        return f"⚠️ Problema de conexión: {str(e)}"
+
+async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    await update.message.reply_text(
+        "🦾 ¡Hola! Soy **DomingoIA+**, un algoritmo ético basado en el modelo Génesis 1SRYD+.\n\n"
+        "Puedes contarme cualquier situación difícil o duda, y juntos exploraremos opciones.\n"
+        "Siempre recibirás tres opciones concretas.\n"
+        "— By Wilber —"
+    )
+
+async def ayuda(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    await update.message.reply_text(
+        "📘 **Comandos:**\n/start - Inicio\n/ayuda - Este mensaje\n/autor - Créditos\n\n"
+        "— By Wilber —"
+    )
+
+async def autor(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    await update.message.reply_text(
+        "🧠 **DomingoIA+** fue creado por **Wilber de Jesús Ribera Sarao**,\n"
+        "operador de grúas desde Tabasco, basado en su tesis *Génesis 1SRYD+*.\n"
+        "— By Wilber —"
+    )
+
+async def manejar_mensaje(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    texto = update.message.text
+    await context.bot.send_chat_action(chat_id=update.effective_chat.id, action="typing")
+    respuesta = await consultar_deepseek(texto)
+    if not respuesta.strip().endswith("Wilber —"):
+        respuesta += "\n\n— By Wilber —"
+    await update.message.reply_text(respuesta)
+
+def main():
+    app = Application.builder().token(TELEGRAM_TOKEN).build()
+    app.add_handler(CommandHandler("start", start))
+    app.add_handler(CommandHandler("ayuda", ayuda))
+    app.add_handler(CommandHandler("autor", autor))
+    app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, manejar_mensaje))
+    print("🤖 DomingoIA+ está corriendo...")
+    app.run_polling()
+
+if __name__ == "__main__":
+    main()
